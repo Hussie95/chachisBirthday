@@ -38,7 +38,7 @@
         align-items: center;
         position: relative;
         max-width: 100vw;
-        overscroll-behavior-y: contain;
+        overscroll-behavior-y: auto; /* "contain" here stopped the page from scrolling */
       }
       canvas {
         position: absolute;
@@ -1466,7 +1466,7 @@
 
           await new Promise((resolve) => setTimeout(resolve, 1500));
 
-          window.location.href = 'https://molang-bday-wish.vercel.app';
+          window.location.href = window.FOX_GOES_TO || 'https://molang-bday-wish.vercel.app';
 
           currentScene++;
         }
@@ -1580,6 +1580,101 @@
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
       });
+    </script>
+  
+    <!-- ===== BIRTHDAY UNLOCK: fox invites her to checkup.html =====
+         Stays hidden until midnight in Bulgaria on 12 January 2027.
+         To preview it early, open index.html?preview=birthday -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:wght@600&display=swap" />
+    <style>
+      #bd-invite { position: fixed; inset: 0; z-index: 2147483000; display: none; overflow-y: auto; padding: 24px 16px; box-sizing: border-box; background: radial-gradient(120% 80% at 50% 100%, #ff5c97 0%, #c81e63 45%, #4a0d2c 100%); font-family: 'DM Sans', system-ui, sans-serif; color: #fff; text-align: center; }
+      #bd-invite.open { display: flex; animation: bdFade 1.2s ease both; }
+      #bd-invite * { box-sizing: border-box; }
+      #bd-invite .bd-in { width: 100%; max-width: 420px; margin: auto; }
+      #bd-invite .bd-date { margin: 0 0 14px; font-size: 14px; font-weight: 500; color: #ffd3e3; }
+      #bd-invite svg { display: block; width: 100%; height: 70px; margin: 0 0 10px; }
+      #bd-invite .bd-line { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: bdDraw 2.4s .5s ease-in-out forwards; }
+      #bd-invite h2 { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: clamp(2.3rem, 11vw, 3.3rem); line-height: 1.08; color: #fff; text-align: center; text-shadow: none; }
+      #bd-invite .bd-fox { width: 150px; height: 150px; margin: 24px auto; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 18px 40px rgba(50, 0, 25, .4); }
+      #bd-invite .bd-fox img { width: 120px; height: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; animation: bdBob 1.1s ease-in-out infinite alternate; }
+      #bd-invite .bd-msg { margin: 0 0 24px; font-size: 17px; line-height: 1.55; color: #fff; text-align: center; }
+      #bd-invite .bd-go { display: block; padding: 17px 20px; border-radius: 999px; background: #fff; color: #b3124f; font-size: 17px; font-weight: 700; text-decoration: none; box-shadow: 0 12px 28px rgba(50, 0, 25, .35); }
+      #bd-invite .bd-later { width: auto; margin: 10px auto 0; padding: 12px 16px; border: 0; background: none; box-shadow: none; color: #fff; font: 500 15px 'DM Sans', system-ui, sans-serif; text-decoration: underline; cursor: pointer; }
+      #bd-invite a:focus-visible, #bd-invite button:focus-visible, #bd-pill:focus-visible { outline: 3px solid #ffd166; outline-offset: 3px; }
+      #bd-pill { position: fixed; right: 16px; bottom: 16px; z-index: 2147482000; display: none; padding: 13px 18px; border-radius: 999px; background: #c81e63; color: #fff; font: 700 15px 'DM Sans', system-ui, sans-serif; text-decoration: none; box-shadow: 0 8px 22px rgba(80, 0, 40, .4); }
+      #bd-pill.open { display: block; }
+      @keyframes bdFade { from { opacity: 0; } }
+      @keyframes bdDraw { to { stroke-dashoffset: 0; } }
+      @keyframes bdBob { to { transform: translateY(-8px); } }
+      @media (prefers-reduced-motion: reduce) {
+        #bd-invite, #bd-invite * { animation: none !important; }
+        #bd-invite .bd-line { stroke-dashoffset: 0; }
+      }
+    </style>
+    <div id="bd-invite" role="dialog" aria-modal="true" aria-labelledby="bd-title">
+      <div class="bd-in">
+        <p class="bd-date">12 January 2027</p>
+        <svg viewBox="0 0 400 70" aria-hidden="true"><path class="bd-line" d="M0 42H95l10-10 10 10h14l9 14 14-50 14 58 10-22h34c-22-18-16-34-4-34 7 0 10 6 10 10 0-4 3-10 10-10 12 0 18 16-4 34H400" /></svg>
+        <h2 id="bd-title">Happy Birthday, Chachi!</h2>
+        <div class="bd-fox"><img src="fox.png" alt="The fox" /></div>
+        <p class="bd-msg">You have one appointment today, and the whole hospital is waiting for you. Come on, I’ll take you there.</p>
+        <a class="bd-go" href="checkup.html">Take me there</a>
+        <button class="bd-later" type="button">Look around here first</button>
+      </div>
+    </div>
+    <a id="bd-pill" href="checkup.html">Your appointment 🏥</a>
+    <script>
+      (function () {
+        // 00:00 on 12 Jan in Bulgaria (UTC+2) = 5pm on 11 Jan in US Eastern
+        var UNLOCK_AT = Date.parse('2027-01-12T00:00:00+02:00');
+        var preview = new URLSearchParams(location.search).get('preview') === 'birthday';
+        var HOSPITAL = 'checkup.html' + (preview ? '?preview=birthday' : '');
+        var box = document.getElementById('bd-invite');
+        var pill = document.getElementById('bd-pill');
+        // This year's fox story. Replaces last year's at midnight and ends at the hospital.
+        var STORY = [
+          'Oh hey there 👋🏻 you made it back!',
+          'Wait... I know you. You were here when you turned 22!',
+          "And now you're TWENTY THREE???",
+          'HAPPY BIRTHDAY CHACHI!!! 🥳🥳🥳',
+          "I'm still stuck in this circle by the way",
+          'A whole year. Still bouncing. STILL at the bottom.',
+          'I asked your bestie to let me out and he said I had to get a job first 😔',
+          'So I did.',
+          'I work at a hospital now. St. Bestie General.',
+          'It has exactly one patient',
+          "It's you",
+          'You have an appointment today and I am NOT getting fired because you were late',
+          "Just click on next and I'll take you there!",
+          'THIS WAY!!! 🏥',
+        ];
+        function newStory() {
+          scenes.splice(0, scenes.length);
+          STORY.forEach(function (t, i) { scenes.push({ text: t, background: 'background-' + ((i % 3) + 1) }); });
+          currentScene = 0;
+          window.FOX_GOES_TO = HOSPITAL;
+        }
+        function open() {
+          newStory();
+          box.classList.add('open');
+          document.documentElement.style.overflow = 'hidden';
+          box.querySelector('.bd-go').focus({ preventScroll: true });
+        }
+        function later() {
+          box.classList.remove('open');
+          document.documentElement.style.overflow = '';
+          pill.classList.add('open');
+        }
+        box.querySelector('.bd-go').href = pill.href = HOSPITAL;
+        box.querySelector('.bd-later').addEventListener('click', later);
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && box.classList.contains('open')) later();
+        });
+        if (preview || Date.now() >= UNLOCK_AT) return open();
+        var timer = setInterval(function () {
+          if (Date.now() >= UNLOCK_AT) { clearInterval(timer); open(); nextScene(); }
+        }, 1000);
+      })();
     </script>
   </body>
 </html>
