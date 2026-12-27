@@ -1219,7 +1219,7 @@
       ];
       const LETTER = [
         'Bestie,',
-        'You said this year was all about me. But I don’t think you did any less.',
+        'On my birthday, you said this year was all about me. But I don’t think you did any less.',
         'You failed two exams that really, really mattered, and you didn’t tell your parents because you didn’t want them to worry. You kept it to yourself, sat back down, and passed them both.',
         'You had 4 or 5 exams right before my birthday, and you still showed up with the sweetest wish, like you always do.',
         'And now you’re teaching English too, on top of uni, hospital visits, assignments, exams and a whole apartment. And you’re doing all of it alone, so far from home.',
@@ -1377,21 +1377,27 @@
           s.start();
         },
         thump(k = 1) { this.tone(85, 0.16, 0.5 * k, 'sine', 0, 38); this.tone(70, 0.16, 0.32 * k, 'sine', 0.15, 35); },
-        key() { // soft, muffled typewriter key
-          if (!this.ok()) return;
-          const c = this.ctx;
+        key(at, out, c = this.ctx) { // soft, felt-covered key: a round low tap with a breath of air on top
+          const o = c.createOscillator(), g = c.createGain(), v = rand(0.8, 1.1);
+          o.frequency.setValueAtTime(rand(400, 450), at);
+          o.frequency.exponentialRampToValueAtTime(260, at + 0.05);
+          g.gain.setValueAtTime(0, at);
+          g.gain.linearRampToValueAtTime(0.04 * v, at + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.065);
+          o.connect(g).connect(out);
+          o.start(at);
+          o.stop(at + 0.07);
           if (!this.keyBuf) {
-            const len = Math.floor(c.sampleRate * 0.04), d = (this.keyBuf = c.createBuffer(1, len, c.sampleRate)).getChannelData(0);
-            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+            const len = Math.floor(c.sampleRate * 0.03), d = (this.keyBuf = c.createBuffer(1, len, c.sampleRate)).getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.min(1, i / (len * 0.12)) * Math.pow(1 - i / len, 3);
           }
-          const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-          s.buffer = this.keyBuf;
-          s.playbackRate.value = rand(0.85, 1.15);
+          const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain();
+          n.buffer = this.keyBuf;
           f.type = 'lowpass';
-          f.frequency.value = rand(1100, 1700);
-          g.gain.value = rand(0.07, 0.11);
-          s.connect(f).connect(g).connect(c.destination);
-          s.start();
+          f.frequency.value = 900;
+          ng.gain.value = 0.03 * v;
+          n.connect(f).connect(ng).connect(out);
+          n.start(at);
         },
         beep() { this.tone(988, 0.07, 0.03); },
         pop() { this.tone(500, 0.09, 0.08, 'sine', 0, 900); },
@@ -2601,7 +2607,42 @@
         letterBody.appendChild(p);
       });
       const typeTo = (p, n) => { p.children[0].textContent = p.dataset.t.slice(0, n); p.children[1].textContent = p.dataset.t.slice(n); };
+      let typeOut = null;
+      const hushTyping = () => { if (typeOut) { typeOut.disconnect(); typeOut = null; } };
+      // Every key sound is scheduled first; each letter then appears when its own sound is heard.
+      async function typeParagraph(p, run) {
+        const t = p.dataset.t, big = p.className === 'big', times = [];
+        let at = 0;
+        for (let i = 0; i < t.length; i++) {
+          times.push(at);
+          at += big ? 0.1 : /[.,]/.test(t[i]) ? 0.3 : t[i] === ' ' ? 0.075 : rand(0.048, 0.06);
+        }
+        const c = Sound.ctx, snd = Sound.ok(), start = snd ? c.currentTime + 0.12 : 0;
+        if (snd) {
+          typeOut = c.createGain();
+          typeOut.connect(c.destination);
+          times.forEach((x, i) => { if (t[i] !== ' ') Sound.key(start + x, typeOut); });
+        }
+        let shown = 0, now = -0.12, last = performance.now();
+        while (shown < t.length) {
+          await new Promise(requestAnimationFrame);
+          if (run !== letterRun) return false;
+          const w = performance.now();
+          // "now" follows what the speaker is playing; if sound is off or interrupted it follows normal time
+          now = snd && c.state === 'running' ? Math.max(now, c.currentTime - start - (c.outputLatency || c.baseLatency || 0)) : now + Math.min(0.1, (w - last) / 1000);
+          last = w;
+          let n = shown;
+          while (n < t.length && times[n] <= now + 0.008) n++;
+          if (n === shown) continue;
+          shown = n;
+          typeTo(p, n);
+          const over = p.children[0].getBoundingClientRect().bottom - innerHeight * 0.62;
+          if (over > 4) letterEl.scrollBy({ top: over, behavior: 'smooth' });
+        }
+        return true;
+      }
       function finishLetter() {
+        hushTyping();
         letterRun++;
         $$('p', letterBody).forEach((p) => typeTo(p, p.dataset.t.length));
         $('#letter-end').classList.add('show');
@@ -2627,24 +2668,16 @@
         await wait(2200);
         for (const p of letterBody.children) {
           if (run !== letterRun) return;
-          const t = p.dataset.t, big = p.className === 'big';
-          for (let n = 1; n <= t.length; n++) {
-            if (run !== letterRun) return;
-            typeTo(p, n);
-            const ch = t[n - 1];
-            if (ch === ' ') {
-              const over = p.children[0].getBoundingClientRect().bottom - innerHeight * 0.62;
-              if (over > 4) letterEl.scrollBy({ top: over, behavior: 'smooth' });
-            } else Sound.key();
-            await wait(big ? 95 : /[.,]/.test(ch) ? 260 : rand(24, 46));
-          }
+          if (!(await typeParagraph(p, run))) return;
           await wait(900);
+          hushTyping();
         }
         if (run !== letterRun) return;
         finishLetter();
         $('#letter-end').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       function closeLetter() {
+        hushTyping();
         letterRun++;
         letterEl.classList.remove('open');
         document.body.classList.remove('locked');
