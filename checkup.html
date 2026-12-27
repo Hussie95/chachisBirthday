@@ -1150,7 +1150,7 @@
       <div class="letter-in">
         <svg class="letter-ecg" viewBox="0 0 400 50" aria-hidden="true"><path d="M0 30H165l8-8 8 8h8l6 8 10-34 10 40 8-14H400" /></svg>
         <div id="letter-body"></div>
-        <div class="letter-end" id="letter-end"><button class="btn" type="button" id="letter-done">Get discharged</button></div>
+        <div class="letter-end" id="letter-end"><button class="btn" type="button" id="letter-done">Close the letter</button></div>
       </div>
       <button class="letter-skip" id="letter-skip" type="button">Show it all</button>
     </div>
@@ -2657,13 +2657,12 @@
         $$('p', letterBody).forEach((p) => typeTo(p, 0));
         $('#letter-end').classList.remove('show');
         $('#letter-skip').classList.remove('gone');
-        $('#letter-done').textContent = cur === 'discharge' ? 'Close the letter' : 'Get discharged';
         $('#letter-again').textContent = 'Read your letter again 💌';
         letterEl.scrollTop = 0;
         letterEl.classList.add('open');
         document.body.classList.add('locked');
         letterEl.focus({ preventScroll: true });
-        try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} // keep her phone awake while it writes
+        try { if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} // keep her phone awake while it writes
         if (REDUCED) return finishLetter();
         await wait(2200);
         for (const p of letterBody.children) {
@@ -2676,10 +2675,11 @@
         finishLetter();
         $('#letter-end').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-      function closeLetter() {
+      function closeLetter(creditsNext) {
         hushTyping();
         letterRun++;
         letterEl.classList.remove('open');
+        if (creditsNext === true) return;
         document.body.classList.remove('locked');
         if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
         if (letterFrom) letterFrom.focus({ preventScroll: true });
@@ -2687,13 +2687,18 @@
       $('#letter-open').addEventListener('click', openLetter);
       $('#letter-again').addEventListener('click', openLetter);
       $('#letter-skip').addEventListener('click', finishLetter);
-      $('#letter-done').addEventListener('click', () => { closeLetter(); goTo('discharge'); });
+      $('#letter-done').addEventListener('click', () => {
+        if (creditsSeen) { closeLetter(); goTo('discharge'); return; } // rereading: just close
+        rollCredits(true);
+        setTimeout(() => closeLetter(true), 1300); // once the black screen has covered it
+      });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && letterEl.classList.contains('open')) closeLetter(); });
 
       /* ======================================================
          END CREDITS, then a call from 2028
          ====================================================== */
       const crEl = $('#credits'), rollEl = $('#roll'), callEl = $('#call'), saySub = $('#call-say');
+      let creditsSeen = false, afterLetter = false; // credits play once: after the letter, or on the way out if she skipped it
       let crRun = 0, rollAnim = null, ringT = null, callT = null, declined = 0;
       (function () {
         const add = (host, tag, txt) => { const e = document.createElement(tag); e.textContent = txt; host.appendChild(e); return e; };
@@ -2781,8 +2786,12 @@
         await wait(1500 + t.length * 45);
         return run === crRun;
       }
-      async function rollCredits() {
+      async function rollCredits(fromLetter) {
         const run = ++crRun;
+        creditsSeen = true;
+        afterLetter = fromLetter === true;
+        $('#molang-btn').style.display = afterLetter ? 'none' : '';
+        $('#credits-close').textContent = afterLetter ? 'Get my discharge papers' : 'Back to the hospital';
         Sound.init();
         hidePage();
         clearTimeout(pageT);
@@ -2801,7 +2810,7 @@
         crEl.classList.add('open');
         document.body.classList.add('locked');
         crEl.focus({ preventScroll: true });
-        try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+        try { if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
         await wait(1400);
         if (run !== crRun) return;
         if (!REDUCED) {
@@ -2845,6 +2854,9 @@
         st.textContent = 'Call ended';
         [659, 523].forEach((f, i) => Sound.tone(f, 0.25, 0.03, 'sine', i * 0.2));
         $('#call-end').classList.add('show');
+        if (!afterLetter) return;
+        await wait(5000);
+        if (run === crRun) closeCredits(); // returns by itself if she doesn't tap
       });
       function closeCredits() {
         crRun++;
@@ -2855,9 +2867,10 @@
         crEl.classList.remove('open');
         document.body.classList.remove('locked');
         if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-        $('#exit-btn').focus({ preventScroll: true });
+        if (cur !== 'discharge') goTo('discharge');
+        else $('#exit-btn').focus({ preventScroll: true });
       }
-      $('#exit-btn').addEventListener('click', rollCredits);
+      $('#exit-btn').addEventListener('click', () => { if (creditsSeen) location.href = EXIT_URL; else rollCredits(); });
       $('#credits-close').addEventListener('click', closeCredits);
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && crEl.classList.contains('open')) closeCredits(); });
 
